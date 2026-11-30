@@ -1,16 +1,21 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using TrainingManagementSystem.Models;
+using TrainingManagementSystem.Repository;
 using TrainingManagementSystem.ViewModel;
 
 namespace TrainingManagementSystem.Controllers
 {
     public class DepartmentController : Controller
     {
-        private readonly Context context = new Context();
+        private readonly IDepartmentRepository deptRepo;
+        public DepartmentController(IDepartmentRepository _deptRepo)
+        {
+            deptRepo = _deptRepo;
+        }
         #region Read
         public IActionResult Index()
         {
-            List<Department> deptModels = context.Departments.ToList();
+            List<Department> deptModels = deptRepo.GetAll();
             return View("Index", deptModels);
         }
         #endregion
@@ -21,6 +26,7 @@ namespace TrainingManagementSystem.Controllers
         {
             return View("Create");
         }
+
         [ValidateAntiForgeryToken]
         [HttpPost]
         public IActionResult SaveDept(DepartmentFormViewModel deptFromRequest)
@@ -30,8 +36,8 @@ namespace TrainingManagementSystem.Controllers
                 Department dept = new Department();
                 dept.Name = deptFromRequest.Name.Trim();
                 dept.Description = deptFromRequest.Description.Trim();
-                context.Departments.Add(dept);
-                context.SaveChanges();
+                deptRepo.Add(dept);
+                deptRepo.Save();
                 TempData["Success"] = "Department created successfully";
                 return RedirectToAction("Index");
             }
@@ -46,8 +52,8 @@ namespace TrainingManagementSystem.Controllers
         [HttpGet]
         public IActionResult Edit(int id)
         {
-            Department? deptModel =
-                context.Departments.FirstOrDefault(d => d.Id == id);
+            Department? deptModel = deptRepo.GetById(id);
+            if (deptModel == null) return NotFound("Department Not Found");
 
             var vm = new DepartmentFormViewModel()
             {
@@ -64,16 +70,15 @@ namespace TrainingManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                Department? deptFromDB =
-                    context.Departments.FirstOrDefault(d => d.Id == id);
+                Department? deptFromDB = deptRepo.GetById(id);
 
                 if (deptFromDB == null)
                     return NotFound("Department Not Found");
 
                 deptFromDB.Name = deptFromRequest.Name.Trim();
                 deptFromDB.Description = deptFromRequest.Description.Trim();
-                context.SaveChanges();
-                TempData["Success"] = "Deparment edited successfully";
+                deptRepo.Save();
+                TempData["Success"] = "Department edited successfully";
                 return RedirectToAction("Index");
             }
             return View("Edit", deptFromRequest);
@@ -84,8 +89,8 @@ namespace TrainingManagementSystem.Controllers
         [HttpGet]
         public IActionResult Delete(int id)
         {
-            Department? deptModel = 
-                context.Departments.FirstOrDefault(d => d.Id == id);
+            Department? deptModel =
+                deptRepo.GetById(id);
             if (deptModel != null)
             {
                 return View("Delete", deptModel);
@@ -96,24 +101,21 @@ namespace TrainingManagementSystem.Controllers
         [HttpPost]
         public IActionResult ConfirmDelete(int id)
         {
-            Department? deptFromDB = 
-                context.Departments.FirstOrDefault(d => d.Id == id);
+            Department? deptFromDB =
+                deptRepo.GetById(id);
             if (deptFromDB == null)
                 return NotFound("Department Not Found");
 
-            bool hasInstructor = 
-                context.Instructors.Any(i => i.DeptId == id);
-            bool hasCourse = 
-                context.Courses.Any(c => c.DeptId == id);
-
+            bool hasInstructor = deptRepo.HasInstructors(id);
+            bool hasCourse = deptRepo.HasCourses(id);
             if(hasInstructor || hasCourse)
             {
                 TempData["Error"] = "Cannot delete: this department has instructors or courses";
                 return RedirectToAction("Index");
             }
 
-            context.Departments.Remove(deptFromDB);
-            context.SaveChanges();
+            deptRepo.Delete(deptFromDB);
+            deptRepo.Save();
             TempData["Success"] = "Department deleted successfully";
             return RedirectToAction("Index");
         } 

@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using TrainingManagementSystem.Models;
+using TrainingManagementSystem.Repository;
+
 namespace TrainingManagementSystem
 {
     public class Program
@@ -6,6 +10,11 @@ namespace TrainingManagementSystem
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            builder.Services.AddDbContext<Context>(options => 
+            {
+                options.UseSqlServer(builder.Configuration.GetConnectionString("cs"));
+            });
+            builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
             // Add services to the container.
             builder.Services.AddControllersWithViews();
 

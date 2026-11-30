@@ -8,6 +8,7 @@ namespace TrainingManagementSystem.Models
         {
             
         }
+        public Context(DbContextOptions<Context> options) : base(options) { }
         public DbSet<Trainee> Trainees { get; set; }
         public DbSet<Course> Courses { get; set; }
         public DbSet<CourseResult> CourseResults { get; set; }
