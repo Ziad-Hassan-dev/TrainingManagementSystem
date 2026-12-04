@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using TrainingManagementSystem.Models;
 using TrainingManagementSystem.Repository;
 using TrainingManagementSystem.ViewModel;
@@ -12,11 +13,14 @@ namespace TrainingManagementSystem.Controllers
         {
             deptRepo = _deptRepo;
         }
+
         #region Read
-        public IActionResult Index()
+        public IActionResult Index(string? searchName, string? sortOrdered, int pageNumber = 1)
         {
-            List<Department> deptModels = deptRepo.GetAll();
-            return View("Index", deptModels);
+            PagedResult<Department> pagedResult =
+                deptRepo.Filter(searchName, sortOrdered, pageNumber);
+
+            return View("Index", pagedResult);
         }
         #endregion
 

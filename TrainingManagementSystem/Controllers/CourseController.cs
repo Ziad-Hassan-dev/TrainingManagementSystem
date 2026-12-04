@@ -2,24 +2,32 @@
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TrainingManagementSystem.Models;
+using TrainingManagementSystem.Repository;
 using TrainingManagementSystem.ViewModel;
 
 namespace TrainingManagementSystem.Controllers
 {
     public class CourseController : Controller
     {
-        Context context = new Context();
+        private readonly ICourseRepository crsRepo;
+        private readonly IInstructorRepository insRepo;
+        private readonly IDepartmentRepository deptRepo;
+        private readonly ICourseEnrollmentRepository enrollmentRepo;
+        public CourseController(ICourseRepository _crsRepo, IInstructorRepository _insRepo, IDepartmentRepository _deptRepo,ICourseEnrollmentRepository _enrollmentRepo)
+        {
+            crsRepo = _crsRepo;
+            insRepo = _insRepo;
+            deptRepo = _deptRepo;
+            enrollmentRepo = _enrollmentRepo;
+        }
 
         #region Read
-        public IActionResult Index()
+        public IActionResult Index(string? searchName, string? sortOrdered, int pageNumber = 1)
         {
-            List<Course> coursesModel =
-                context.Courses
-                .Include(c => c.Instructor)
-                .Include(c => c.Department)
-                .ToList();
+            PagedResult<Course> pagedResult =
+                crsRepo.Filter(searchName, sortOrdered, pageNumber);
 
-            return View(coursesModel);
+            return View(pagedResult);
         }
         #endregion
 
@@ -29,8 +37,8 @@ namespace TrainingManagementSystem.Controllers
         {
             var vm = new CourseFormViewModel()
             {
-                Instructors = new SelectList(context.Instructors.ToList(), "Id", "Name"),
-                Departments = new SelectList(context.Departments.ToList(), "Id", "Name")
+                Instructors = new SelectList(insRepo.GetAll(), "Id", "Name"),
+                Departments = new SelectList(deptRepo.GetAll(), "Id", "Name")
             };
             return View(vm);
         }
@@ -39,9 +47,9 @@ namespace TrainingManagementSystem.Controllers
         public IActionResult ConfirmCreate(CourseFormViewModel crsFromRequest)
         {
             bool existsDept =
-                    context.Departments.Any(d => d.Id == crsFromRequest.DeptId);
+                    deptRepo.Exists(crsFromRequest.DeptId);
             bool existsIns =
-                context.Instructors.Any(i => i.Id == crsFromRequest.InsId);
+                insRepo.Exists(crsFromRequest.InsId);
             if (!existsDept)
                 ModelState.AddModelError("DeptId", "Please select a valid department");
             if (!existsIns)
@@ -59,14 +67,14 @@ namespace TrainingManagementSystem.Controllers
                     DeptId = crsFromRequest.DeptId,
                     InsId = crsFromRequest.InsId,
                 };
-                context.Courses.Add(newCourse);
-                context.SaveChanges();
+                crsRepo.Add(newCourse);
+                crsRepo.Save();
                 TempData["Success"] = "Course created successfully";
                 return RedirectToAction("Index");
             }
 
-            crsFromRequest.Departments = new SelectList(context.Departments.ToList(), "Id", "Name");
-            crsFromRequest.Instructors = new SelectList(context.Instructors.ToList(), "Id", "Name");
+            crsFromRequest.Departments = new SelectList(deptRepo.GetAll(), "Id", "Name");
+            crsFromRequest.Instructors = new SelectList(insRepo.GetAll(), "Id", "Name");
             return View("Create", crsFromRequest);
         }
         #endregion
@@ -75,8 +83,8 @@ namespace TrainingManagementSystem.Controllers
         [HttpGet]
         public IActionResult Edit(int id)
         {
-            Course? crsModel = 
-                context.Courses.FirstOrDefault(c => c.Id == id);
+            Course? crsModel =
+                crsRepo.GetById(id);
             if (crsModel == null)
                 return NotFound("Course Not Found");
 
@@ -90,8 +98,8 @@ namespace TrainingManagementSystem.Controllers
                 Hours = crsModel.Hours,
                 DeptId = crsModel.DeptId,
                 InsId = crsModel.InsId,
-                Departments = new SelectList(context.Departments.ToList(), "Id", "Name"),
-                Instructors = new SelectList(context.Instructors.ToList(), "Id", "Name")
+                Departments = new SelectList(deptRepo.GetAll(), "Id", "Name"),
+                Instructors = new SelectList(insRepo.GetAll(), "Id", "Name")
             };
 
             return View(vm);
@@ -102,9 +110,9 @@ namespace TrainingManagementSystem.Controllers
         public IActionResult ConfirmEdit(CourseFormViewModel crsFromRequest)
         {
             bool existsDept =
-                context.Departments.Any(d => d.Id == crsFromRequest.Id);
+                deptRepo.Exists(crsFromRequest.Id);
             bool existsIns =
-                context.Instructors.Any(i => i.Id == crsFromRequest.Id);
+                insRepo.Exists(crsFromRequest.Id);
             if (!existsDept)
                 ModelState.AddModelError("DeptId", "Please select a valid department");
             if (!existsIns)
@@ -113,7 +121,7 @@ namespace TrainingManagementSystem.Controllers
             if (ModelState.IsValid)
             {
                 Course? crsdb =
-                context.Courses.FirstOrDefault(c => c.Id == crsFromRequest.Id);
+                    crsRepo.GetById(crsFromRequest.Id);
 
                 crsdb.Name = crsFromRequest.Name.Trim();
                 crsdb.Description = crsFromRequest.Description.Trim();
@@ -122,13 +130,13 @@ namespace TrainingManagementSystem.Controllers
                 crsdb.Hours = crsFromRequest.Hours;
                 crsdb.DeptId = crsFromRequest.DeptId;
                 crsdb.InsId = crsFromRequest.InsId;
-                context.SaveChanges();
+                crsRepo.Save();
                 TempData["Success"] = "Course edited successfully";
                 return RedirectToAction("Index");
             }
 
-            crsFromRequest.Departments = new SelectList(context.Departments.ToList(), "Id", "Name");
-            crsFromRequest.Instructors = new SelectList(context.Instructors.ToList(), "Id", "Name");
+            crsFromRequest.Departments = new SelectList(deptRepo.GetAll(), "Id", "Name");
+            crsFromRequest.Instructors = new SelectList(insRepo.GetAll(), "Id", "Name");
             return View("Edit", crsFromRequest);
         }
         #endregion
@@ -138,20 +146,20 @@ namespace TrainingManagementSystem.Controllers
         [HttpPost]
         public IActionResult Delete(int id)
         {
-            Course? crs = context.Courses.FirstOrDefault(c => c.Id == id);
+            Course? crs = crsRepo.GetById(id);
             if (crs == null)
                 return NotFound("Course Not Found");
 
             bool hasEnrollments =
-                context.CourseEnrollments.Any(e => e.CourseId == id);
+                enrollmentRepo.HasEnrollments(id);
             if (hasEnrollments)
             {
                 TempData["Error"] = "Cannot delete: this course has enrollments";
                 return RedirectToAction("Index");
             }
 
-            context.Courses.Remove(crs);
-            context.SaveChanges();
+            crsRepo.Delete(crs);
+            crsRepo.Save();
             TempData["Success"] = "Course deleted successfully";
             return RedirectToAction("Index");
         } 

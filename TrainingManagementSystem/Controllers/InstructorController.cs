@@ -2,21 +2,29 @@
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TrainingManagementSystem.Models;
+using TrainingManagementSystem.Repository;
 using TrainingManagementSystem.ViewModel;
 
 namespace TrainingManagementSystem.Controllers
 {
     public class InstructorController : Controller
     {
-        Context context = new Context();
-
-        #region Read
-        public IActionResult Index()
+        private readonly IInstructorRepository insRepo;
+        private readonly IDepartmentRepository deptRepo;
+        private readonly ICourseRepository crsRepo;
+        public InstructorController(IInstructorRepository _insRepo, IDepartmentRepository _deptRepo,ICourseRepository _crsRepo)
         {
-            List<Instructor> instructorsModel = context.Instructors
-                .Include(i => i.Department).ToList();
+            insRepo = _insRepo;
+            deptRepo=_deptRepo;
+            crsRepo = _crsRepo;
+        }
+        #region Read
+        public IActionResult Index(string? searchName, string? sortOrdered, int pageNumber = 1)
+        {
+            PagedResult<Instructor> pagedResult =
+                insRepo.Filter(searchName, sortOrdered, pageNumber);
 
-            return View(instructorsModel);
+            return View(pagedResult);
         } 
         #endregion
 
@@ -26,7 +34,7 @@ namespace TrainingManagementSystem.Controllers
         {
             var vm = new InstructorFormViewModel()
             {
-                Departments = new SelectList(context.Departments.ToList(), "Id", "Name")
+                Departments = new SelectList(deptRepo.GetAll(), "Id", "Name")
             };
             return View(vm);
         }
@@ -37,8 +45,9 @@ namespace TrainingManagementSystem.Controllers
         {
             if (ModelState.IsValid)
             {
-                bool exists = 
-                    context.Departments.Any(d => d.Id == insFromRequest.DeptId);
+                bool exists =
+                    deptRepo.Exists(insFromRequest.DeptId);
+
                 if (exists)
                 {
                     Instructor insdb = new Instructor();
@@ -49,8 +58,8 @@ namespace TrainingManagementSystem.Controllers
                     insdb.DeptId = insFromRequest.DeptId;
                     insdb.Phone = insFromRequest.Phone;
                     insdb.ImageURL = insFromRequest.ImageURL?.Trim() ?? "";
-                    context.Instructors.Add(insdb);
-                    context.SaveChanges();
+                    insRepo.Add(insdb);
+                    insRepo.Save();
                     TempData["Success"] = "Instructor created successfully";
                     return RedirectToAction("Index");
                 }
@@ -61,7 +70,7 @@ namespace TrainingManagementSystem.Controllers
             }
 
             insFromRequest.Departments =
-                new SelectList(context.Departments.ToList(), "Id", "Name");
+                new SelectList(deptRepo.GetAll(), "Id", "Name");
             return View("Create", insFromRequest);
         }
 
@@ -71,7 +80,7 @@ namespace TrainingManagementSystem.Controllers
         [HttpGet]
         public IActionResult Edit(int id)
         {
-            Instructor? insModel = context.Instructors.FirstOrDefault(i => i.Id == id);
+            Instructor? insModel = insRepo.GetById(id);
             
             if (insModel != null)
             {
@@ -84,7 +93,7 @@ namespace TrainingManagementSystem.Controllers
                     Phone = insModel.Phone,
                     ImageURL = insModel.ImageURL,
                     DeptId = insModel.DeptId,
-                    Departments = new SelectList(context.Departments.ToList(), "Id", "Name")
+                    Departments = new SelectList(deptRepo.GetAll(), "Id", "Name")
                 };
                 return View(vm);
             }
@@ -98,11 +107,12 @@ namespace TrainingManagementSystem.Controllers
             if (ModelState.IsValid)
             {
                 bool exists =
-                    context.Departments.Any(d => d.Id == insFromRequest.DeptId);
+                    deptRepo.Exists(insFromRequest.DeptId);
+                
                 if (exists)
                 {
                     Instructor? insdb =
-                    context.Instructors.FirstOrDefault(i => i.Id == insFromRequest.Id);
+                    insRepo.GetById(insFromRequest.Id);
 
                     insdb.Name = insFromRequest.Name;
                     insdb.Address = insFromRequest.Address;
@@ -110,7 +120,7 @@ namespace TrainingManagementSystem.Controllers
                     insdb.Email = insFromRequest.Email;
                     insdb.ImageURL = insFromRequest.ImageURL?.Trim() ?? "";
                     insdb.DeptId = insFromRequest.DeptId;
-                    context.SaveChanges();
+                    insRepo.Save();
                     TempData["Success"] = "Instructor edited successfully";
                     return RedirectToAction("Index");
                 }
@@ -120,8 +130,8 @@ namespace TrainingManagementSystem.Controllers
                 }
             }
 
-            insFromRequest.Departments = 
-                new SelectList(context.Departments.ToList(), "Id", "Name");
+            insFromRequest.Departments =
+                new SelectList(deptRepo.GetAll(), "Id", "Name");
             return View("Edit", insFromRequest);
         }
 
@@ -132,21 +142,21 @@ namespace TrainingManagementSystem.Controllers
         [HttpPost]
         public IActionResult Delete(int id)
         {
-            Instructor? insdb = 
-                context.Instructors.FirstOrDefault(i => i.Id == id);
+            Instructor? insdb =
+                insRepo.GetById(id);
             if (insdb == null)
                 return NotFound("Instructor Not Found");
 
             bool teachCourses =
-                context.Courses.Any(c => c.InsId == id);
+                crsRepo.Exists(id);
             if(teachCourses)
             {
                 TempData["Error"] = "Cannot delete: this instructor teaches courses";
                 return RedirectToAction("Index");
             }
 
-            context.Instructors.Remove(insdb);
-            context.SaveChanges();
+            insRepo.Delete(insdb);
+            insRepo.Save();
             TempData["Success"] = "Instructor deleted successfully";
             return RedirectToAction("Index");
         }

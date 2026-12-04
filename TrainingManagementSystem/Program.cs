@@ -15,6 +15,9 @@ namespace TrainingManagementSystem
                 options.UseSqlServer(builder.Configuration.GetConnectionString("cs"));
             });
             builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+            builder.Services.AddScoped<IInstructorRepository, InstructorRepository>();
+            builder.Services.AddScoped<ICourseRepository, CourseRepository>();
+            builder.Services.AddScoped<ICourseEnrollmentRepository, CourseEnrollmentRepository>();
             // Add services to the container.
             builder.Services.AddControllersWithViews();
 
