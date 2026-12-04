@@ -1,4 +1,5 @@
 ﻿using TrainingManagementSystem.Models;
+using TrainingManagementSystem.ViewModel;
 
 namespace TrainingManagementSystem.Repository
 {
@@ -11,6 +12,8 @@ namespace TrainingManagementSystem.Repository
         Department? GetById(int id);
         bool HasInstructors(int id);
         bool HasCourses(int id);
+        bool Exists(int id);
+        PagedResult<Department> Filter(string? searchName,string?sortOrder,int pageNumber);
         void Save();
     }
 }
