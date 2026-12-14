@@ -18,6 +18,8 @@ namespace TrainingManagementSystem
             builder.Services.AddScoped<IInstructorRepository, InstructorRepository>();
             builder.Services.AddScoped<ICourseRepository, CourseRepository>();
             builder.Services.AddScoped<ICourseEnrollmentRepository, CourseEnrollmentRepository>();
+            builder.Services.AddScoped<ICourseResultRepository, CourseResultRepository>();
+            builder.Services.AddScoped<ITraineeRepository, TraineeRepository>();
             // Add services to the container.
             builder.Services.AddControllersWithViews();
 

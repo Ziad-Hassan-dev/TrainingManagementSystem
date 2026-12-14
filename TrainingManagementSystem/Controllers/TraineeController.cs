@@ -1,21 +1,24 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using TrainingManagementSystem.Models;
+using TrainingManagementSystem.Repository;
 using TrainingManagementSystem.ViewModel;
 
 namespace TrainingManagementSystem.Controllers
 {
     public class TraineeController : Controller
     {
-        Context context = new Context();
-
-        #region Read
-        public IActionResult Index()
+        private readonly ITraineeRepository traineeRepo;
+        public TraineeController(ITraineeRepository _traineeRepo)
         {
-            List<Trainee> traineesListModel = context.Trainees.ToList();
-            if (traineesListModel != null)
-                return View(traineesListModel);
+            traineeRepo = _traineeRepo;
+        }
+        #region Read
+        public IActionResult Index(string? searchName, string? sortOrdered, int pageNumber = 1)
+        {
+            PagedResult<Trainee> pagedResult = 
+                traineeRepo.Filter(searchName, sortOrdered, pageNumber);
 
-            return NotFound("Trainee Not Found");
+            return View(pagedResult);
         }
         #endregion
 
@@ -37,8 +40,8 @@ namespace TrainingManagementSystem.Controllers
                 trainee.Phone = traineeFromRequest.Phone;
                 trainee.Address = traineeFromRequest.Address;
                 trainee.ImageURL = traineeFromRequest.ImageURL?.Trim() ?? "";
-                context.Trainees.Add(trainee);
-                context.SaveChanges();
+                traineeRepo.Add(trainee);
+                traineeRepo.Save();
                 TempData["Success"] = "Trainee created successfully";
                 return RedirectToAction("Index");
             }
@@ -51,7 +54,8 @@ namespace TrainingManagementSystem.Controllers
         [HttpGet]
         public IActionResult Edit(int id)
         {
-            Trainee? trainee = context.Trainees.FirstOrDefault(t => t.Id == id);
+            Trainee? trainee = 
+                traineeRepo.GetById(id);
 
             if (trainee == null)
                 return NotFound("Trainee Not Found");
@@ -75,16 +79,15 @@ namespace TrainingManagementSystem.Controllers
         {
             if(ModelState.IsValid)
             {
-                Trainee? traineedb = 
-                    context.Trainees.FirstOrDefault(t => t.Id == traineeFromRequest.Id);
-
+                Trainee? traineedb =
+                    traineeRepo.GetById(traineeFromRequest.Id);
                 traineedb.Name = traineeFromRequest.Name.Trim();
                 traineedb.Phone = traineeFromRequest.Phone;
                 traineedb.Email = traineeFromRequest.Email.Trim();
                 traineedb.Address = traineeFromRequest.Address;
                 traineedb.ImageURL = traineeFromRequest.ImageURL?.Trim() ?? "";
 
-                context.SaveChanges();
+                traineeRepo.Save();
                 TempData["Success"] = "Trainee edited successfully";
                 return RedirectToAction("Index");
             }
@@ -98,20 +101,21 @@ namespace TrainingManagementSystem.Controllers
         [HttpPost]
         public IActionResult Delete(int id)
         {
-            Trainee? trainee = context.Trainees.FirstOrDefault(t => t.Id == id);
+            Trainee? trainee = 
+                traineeRepo.GetById(id);
             if (trainee == null)
                 return NotFound("Trainee Not Found");
 
             bool hasEnrollments =
-                context.CourseEnrollments.Any(e => e.TraineeId == id);
+                traineeRepo.HasEnrollments(id);
             if (hasEnrollments)
             {
                 TempData["Error"] = "Cannot delete: this trainee has enrollments";
                 return RedirectToAction("Index");
             }
 
-            context.Trainees.Remove(trainee);
-            context.SaveChanges();
+            traineeRepo.Delete(trainee);
+            traineeRepo.Save();
             TempData["Success"] = "Trainee deleted successfully";
             return RedirectToAction("Index");
         } 

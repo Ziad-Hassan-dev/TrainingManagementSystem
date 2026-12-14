@@ -2,22 +2,30 @@
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TrainingManagementSystem.Models;
+using TrainingManagementSystem.Repository;
 using TrainingManagementSystem.ViewModel;
 
 namespace TrainingManagementSystem.Controllers
 {
     public class CourseEnrollmentController : Controller
     {
-        Context context = new Context();
-        #region Read
-        public IActionResult Index()
+        private readonly ICourseEnrollmentRepository enrollmentRepo;
+        private readonly ICourseRepository crsRepo;
+        private readonly ITraineeRepository traineeRepo;
+        private readonly ICourseResultRepository resultRepo;
+        public CourseEnrollmentController(ICourseEnrollmentRepository _enrollmentRepo, ICourseRepository _crsRepo, ITraineeRepository _traineeRepo, ICourseResultRepository _resultRepo)
         {
-            List<CourseEnrollment> courseEnrollmentsModel =
-                context.CourseEnrollments
-                .Include(ce => ce.Trainee)
-                .Include(ce => ce.Course)
-                .ToList();
-            return View(courseEnrollmentsModel);
+            enrollmentRepo = _enrollmentRepo;
+            crsRepo = _crsRepo;
+            traineeRepo = _traineeRepo;
+            resultRepo = _resultRepo;
+        }
+        #region Read
+        public IActionResult Index(string? searchName, string sortOrdered, int pageNumber = 1)
+        {
+            PagedResult<CourseEnrollment> pagedResult =
+                enrollmentRepo.Filter(searchName, sortOrdered, pageNumber);
+            return View(pagedResult);
         }
         #endregion
 
@@ -27,8 +35,8 @@ namespace TrainingManagementSystem.Controllers
         {
             var vm = new CourseEnrollmentFormViewModel()
             {
-                Course = new SelectList(context.Courses.ToList(), "Id", "Name"),
-                Trainee = new SelectList(context.Trainees.ToList(), "Id", "Name")
+                Course = new SelectList(crsRepo.GetAll(), "Id", "Name"),
+                Trainee = new SelectList(traineeRepo.GetAll(), "Id", "Name")
             };
 
             return View(vm);
@@ -38,16 +46,11 @@ namespace TrainingManagementSystem.Controllers
         public IActionResult ConfirmCreate(CourseEnrollmentFormViewModel enrollmentFromRequest)
         {
             bool existsTrainee =
-                context.Trainees.Any(t => t.Id == enrollmentFromRequest.TraineeId);
+                traineeRepo.Exists(enrollmentFromRequest.TraineeId);
             bool existsCourse =
-                context.Courses.Any(c => c.Id == enrollmentFromRequest.CourseId);
-            bool alreadyEnrolled =
-                context.CourseEnrollments.Any(e =>
-                e.TraineeId == enrollmentFromRequest.TraineeId &&
-                e.CourseId == enrollmentFromRequest.CourseId &&
-                e.Status != EnrollmentStatus.Cancelled &&
-                e.Id != enrollmentFromRequest.Id
-                );
+                crsRepo.Exists(enrollmentFromRequest.CourseId);
+            bool alreadyEnrolled = 
+                enrollmentRepo.IsAlreadyEnrolled(enrollmentFromRequest);
 
             if (!existsCourse)
                 ModelState.AddModelError("CourseId", "Please select a valid Course");
@@ -63,13 +66,13 @@ namespace TrainingManagementSystem.Controllers
                 enrollment.Status = enrollmentFromRequest.Status;
                 enrollment.CourseId = enrollmentFromRequest.CourseId;
                 enrollment.TraineeId = enrollmentFromRequest.TraineeId;
-                context.CourseEnrollments.Add(enrollment);
-                context.SaveChanges(); 
+                enrollmentRepo.Add(enrollment);
+                enrollmentRepo.Save();
                 TempData["Success"] = "CourseEnrollment created successfully";
                 return RedirectToAction("Index");                
             }
-            enrollmentFromRequest.Course = new SelectList(context.Courses.ToList(), "Id", "Name");
-            enrollmentFromRequest.Trainee = new SelectList(context.Trainees.ToList(), "Id", "Name");
+            enrollmentFromRequest.Course = new SelectList(crsRepo.GetAll(), "Id", "Name");
+            enrollmentFromRequest.Trainee = new SelectList(traineeRepo.GetAll(), "Id", "Name");
             return View("Create", enrollmentFromRequest);
         }
         #endregion
@@ -78,7 +81,7 @@ namespace TrainingManagementSystem.Controllers
         [HttpGet]
         public IActionResult Edit(int id)
         {
-            CourseEnrollment? courseEnrollment = context.CourseEnrollments.FirstOrDefault(ce => ce.Id == id);
+            CourseEnrollment? courseEnrollment = enrollmentRepo.GetById(id);
             if (courseEnrollment == null)
                 return NotFound("CourseEnrollments Not Found");
 
@@ -89,8 +92,8 @@ namespace TrainingManagementSystem.Controllers
                 Status = courseEnrollment.Status,
                 TraineeId = courseEnrollment.TraineeId,
                 CourseId = courseEnrollment.CourseId,
-                Course = new SelectList(context.Courses.ToList(), "Id", "Name"),
-                Trainee = new SelectList(context.Trainees.ToList(), "Id", "Name")
+                Course = new SelectList(crsRepo.GetAll(), "Id", "Name"),
+                Trainee = new SelectList(traineeRepo.GetAll(), "Id", "Name")
             };
 
             return View(vm);
@@ -101,16 +104,11 @@ namespace TrainingManagementSystem.Controllers
         {
 
             bool existsTrainee =
-                context.Trainees.Any(t => t.Id == enrollmentFromRequest.TraineeId);
+                traineeRepo.Exists(enrollmentFromRequest.TraineeId);
             bool existsCourse =
-                context.Courses.Any(c => c.Id == enrollmentFromRequest.CourseId);
+                crsRepo.Exists(enrollmentFromRequest.CourseId);
             bool alreadyEnrolled =
-                context.CourseEnrollments.Any(e =>
-                e.TraineeId == enrollmentFromRequest.TraineeId &&
-                e.CourseId == enrollmentFromRequest.CourseId &&
-                e.Status != EnrollmentStatus.Cancelled &&
-                e.Id != enrollmentFromRequest.Id
-                );
+                enrollmentRepo.IsAlreadyEnrolled(enrollmentFromRequest);
 
             if (!existsCourse)
                 ModelState.AddModelError("CourseId", "Please select a valid Course");
@@ -122,19 +120,19 @@ namespace TrainingManagementSystem.Controllers
             if (ModelState.IsValid)
             {
                 CourseEnrollment? enrollment =
-                    context.CourseEnrollments.FirstOrDefault(ce => ce.Id == enrollmentFromRequest.Id);
+                    enrollmentRepo.GetById(enrollmentFromRequest.Id);
 
                 enrollment.EnrollmentDate = enrollmentFromRequest.EnrollmentDate;
                 enrollment.Status = enrollmentFromRequest.Status;
                 enrollment.CourseId = enrollmentFromRequest.CourseId;
                 enrollment.TraineeId = enrollmentFromRequest.TraineeId;
-                context.SaveChanges();
+                enrollmentRepo.Save();
                 TempData["Success"] = "CourseEnrollment edited successfully";
                 return RedirectToAction("Index");
             }
 
-            enrollmentFromRequest.Course = new SelectList(context.Courses.ToList(), "Id", "Name");
-            enrollmentFromRequest.Trainee = new SelectList(context.Trainees.ToList(), "Id", "Name");
+            enrollmentFromRequest.Course = new SelectList(crsRepo.GetAll(), "Id", "Name");
+            enrollmentFromRequest.Trainee = new SelectList(traineeRepo.GetAll(), "Id", "Name");
             return View("Edit", enrollmentFromRequest);
         }
         #endregion
@@ -145,12 +143,12 @@ namespace TrainingManagementSystem.Controllers
         public IActionResult Delete(int id)
         {
             CourseEnrollment? enrollment =
-                context.CourseEnrollments.FirstOrDefault(ce => ce.Id == id);
+                enrollmentRepo.GetById(id);
             if (enrollment == null)
                 return NotFound("CourseEnrollment Not Found");
 
             bool hasResult =
-                context.CourseResults.Any(r => r.EnrollmentId == id);
+                resultRepo.ExistsByEnrollmentId(id);
             if (hasResult)
             {
                 TempData["Error"] = "Cannot delete: this enrollment has a result. Delete the result first";
@@ -158,8 +156,8 @@ namespace TrainingManagementSystem.Controllers
             }
 
 
-            context.CourseEnrollments.Remove(enrollment);
-            context.SaveChanges();
+            enrollmentRepo.Delete(enrollment);
+            enrollmentRepo.Save();
             TempData["Success"] = "CourseEnrollment deleted successfully";
             return RedirectToAction("Index");
         } 
